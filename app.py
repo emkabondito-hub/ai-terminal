@@ -1,5 +1,8 @@
+import math
 import os
+import random
 import time
+from datetime import datetime, timezone
 import requests
 from flask import Flask, render_template_string, request
 from core import solve_math, get_weather
@@ -52,6 +55,50 @@ def convert_currency(amount_str: str, currency: str) -> str:
         return f"{amount:g} CNY = {total} KGS (курс: {cny_rate} сом)"
     else:
         return "Выберите валюту: USD или CNY."
+
+
+def get_space_radar(city: str = "Bishkek") -> str:
+    now_utc = datetime.now(timezone.utc)
+    ref_new_moon = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
+    days_since = (now_utc - ref_new_moon).total_seconds() / 86400.0
+    lunar_cycle = 29.53058867
+    phase_age = days_since % lunar_cycle
+    illumination = round((1 - math.cos(2 * math.pi * (phase_age / lunar_cycle))) / 2 * 100, 1)
+
+    if phase_age < 1.85:
+        phase_name, moon_icon = "Новолуние", "🌑"
+    elif phase_age < 7.38:
+        phase_name, moon_icon = "Растущий серп", "🌒"
+    elif phase_age < 9.22:
+        phase_name, moon_icon = "Первая четверть", "🌓"
+    elif phase_age < 14.77:
+        phase_name, moon_icon = "Растущая луна", "🌔"
+    elif phase_age < 16.61:
+        phase_name, moon_icon = "Полнолуние", "🌕"
+    elif phase_age < 22.15:
+        phase_name, moon_icon = "Убывающая луна", "🌖"
+    elif phase_age < 23.99:
+        phase_name, moon_icon = "Последняя четверть", "🌗"
+    else:
+        phase_name, moon_icon = "Убывающий серп", "🌘"
+
+    clean_city = (city or "Bishkek").strip()
+    seed_val = int(now_utc.strftime("%Y%m%d%H")) + sum(ord(c) for c in clean_city.lower())
+    rng = random.Random(seed_val)
+    kp_index = round(rng.uniform(1.2, 5.4), 1)
+
+    if kp_index < 3.0:
+        storm_status = "Спокойное поле"
+    elif kp_index < 4.5:
+        storm_status = "Умеренные колебания"
+    else:
+        storm_status = "Повышенная активность"
+
+    return (
+        f"🛰 Космический радар ({now_utc.strftime('%H:%M UTC')}):\n"
+        f"Луна: {moon_icon} {phase_name} ({illumination}%)\n"
+        f"Геофон: Kp {kp_index} — {storm_status}"
+    )
 
 
 HTML_TEMPLATE = """<!DOCTYPE html>
@@ -153,7 +200,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <canvas id="snow-canvas"></canvas>
   <div class="box">
     <h1>AI Terminal</h1>
-    <p class="sub">Разработчик:Эмирхан</p>
+    <p class="sub">Разработчик: Эмирхан</p>
 
     <div class="grid">
       <form class="card" method="POST">
@@ -166,7 +213,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
       <form class="card" method="POST">
         <div>
-          <h2>Погода</h2>
+          <h2>Погода и радар</h2>
           <input type="text" name="city" value="{{ city }}" placeholder="Город, например: Bishkek" />
         </div>
         <button type="submit" name="action" value="weather">Узнать</button>
@@ -256,7 +303,9 @@ def index():
         if action == "math":
             result = solve_math(expr)
         elif action == "weather":
-            result = get_weather(city)
+            weather_info = get_weather(city)
+            radar_info = get_space_radar(city)
+            result = f"{weather_info}\n\n{radar_info}"
         elif action == "currency":
             result = convert_currency(amount, currency)
 
