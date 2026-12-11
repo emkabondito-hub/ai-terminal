@@ -142,7 +142,106 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
     }
     h1 { margin: 0 0 6px; font-size: 24px; color: #f0f9ff; }
-    .sub { color: #93c5fd; margin: 0 0 20px; font-size: 14px; }
+    .sub { color: #93c5fd; margin: 0 0 18px; font-size: 14px; }
+
+    /* Новогодний блок */
+    .ny-panel {
+      position: relative;
+      background: linear-gradient(135deg, rgba(16, 42, 76, 0.92), rgba(29, 24, 66, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.16), inset 0 0 18px rgba(168, 85, 247, 0.14);
+      overflow: hidden;
+    }
+    .ny-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .ny-title {
+      font-size: 15px;
+      font-weight: 700;
+      background: linear-gradient(90deg, #7dd3fc, #f472b6, #fde047);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .ny-badge {
+      font-size: 12px;
+      color: #bae6fd;
+      background: rgba(2, 132, 199, 0.25);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .ny-timer {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .ny-unit {
+      background: rgba(6, 15, 30, 0.85);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .ny-unit:hover {
+      transform: translateY(-2px);
+      border-color: #38bdf8;
+    }
+    .ny-num {
+      display: block;
+      font-family: Consolas, monospace;
+      font-size: 24px;
+      font-weight: 800;
+      color: #f8fafc;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+      line-height: 1.1;
+    }
+    .ny-unit.sec .ny-num {
+      color: #fde047;
+      text-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+    }
+    .ny-label {
+      font-size: 11px;
+      color: #93c5fd;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-top: 4px;
+      display: block;
+    }
+    .ny-progress-wrap {
+      margin-top: 12px;
+    }
+    .ny-progress-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #93c5fd;
+      margin-bottom: 5px;
+    }
+    .ny-bar {
+      height: 6px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .ny-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #a855f7, #f43f5e);
+      border-radius: 999px;
+      transition: width 0.5s ease;
+    }
+
     .grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -150,6 +249,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
     @media (max-width: 720px) {
       .grid { grid-template-columns: 1fr; }
+      .ny-num { font-size: 20px; }
     }
     .card {
       background: rgba(8, 18, 34, 0.88);
@@ -202,6 +302,40 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <h1>AI Terminal</h1>
     <p class="sub">Разработчик: Эмирхан</p>
 
+    <div class="ny-panel">
+      <div class="ny-header">
+        <span class="ny-title" id="ny-title">🎄 До Нового 2027 года (Бишкек)</span>
+        <span class="ny-badge" id="ny-year-pct">Загрузка...</span>
+      </div>
+      <div class="ny-timer">
+        <div class="ny-unit">
+          <span class="ny-num" id="ny-days">00</span>
+          <span class="ny-label">Дней</span>
+        </div>
+        <div class="ny-unit">
+          <span class="ny-num" id="ny-hours">00</span>
+          <span class="ny-label">Часов</span>
+        </div>
+        <div class="ny-unit">
+          <span class="ny-num" id="ny-mins">00</span>
+          <span class="ny-label">Минут</span>
+        </div>
+        <div class="ny-unit sec">
+          <span class="ny-num" id="ny-secs">00</span>
+          <span class="ny-label">Секунд</span>
+        </div>
+      </div>
+      <div class="ny-progress-wrap">
+        <div class="ny-progress-info">
+          <span>Прогресс 2026 года</span>
+          <span id="ny-pct-text">0%</span>
+        </div>
+        <div class="ny-bar">
+          <div class="ny-bar-fill" id="ny-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid">
       <form class="card" method="POST">
         <div>
@@ -238,6 +372,53 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </div>
 
   <script>
+    // Таймер до Нового года по Бишкеку (UTC+6)
+    const start2026 = Date.UTC(2025, 11, 31, 18, 0, 0); // 2026-01-01 00:00:00 +06:00
+    const target2027 = Date.UTC(2026, 11, 31, 18, 0, 0); // 2027-01-01 00:00:00 +06:00
+
+    function pad(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function updateNewYearTimer() {
+      const now = Date.now();
+      const diff = target2027 - now;
+
+      if (diff <= 0) {
+        document.getElementById("ny-title").textContent = "🎆 С Новым 2027 годом!";
+        document.getElementById("ny-days").textContent = "00";
+        document.getElementById("ny-hours").textContent = "00";
+        document.getElementById("ny-mins").textContent = "00";
+        document.getElementById("ny-secs").textContent = "00";
+        document.getElementById("ny-year-pct").textContent = "100% — Праздник!";
+        document.getElementById("ny-pct-text").textContent = "100.00%";
+        document.getElementById("ny-bar-fill").style.width = "100%";
+        return;
+      }
+
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const mins = Math.floor((diff / 1000 / 60) % 60);
+      const secs = Math.floor((diff / 1000) % 60);
+
+      document.getElementById("ny-days").textContent = pad(days);
+      document.getElementById("ny-hours").textContent = pad(hours);
+      document.getElementById("ny-mins").textContent = pad(mins);
+      document.getElementById("ny-secs").textContent = pad(secs);
+
+      const totalYear = target2027 - start2026;
+      const passed = Math.max(0, Math.min(totalYear, now - start2026));
+      const pct = (passed / totalYear) * 100;
+
+      document.getElementById("ny-year-pct").textContent = `Осталось ${days} дн.`;
+      document.getElementById("ny-pct-text").textContent = `${pct.toFixed(4)}%`;
+      document.getElementById("ny-bar-fill").style.width = `${pct.toFixed(2)}%`;
+    }
+
+    updateNewYearTimer();
+    setInterval(updateNewYearTimer, 1000);
+
+    // Анимация снега
     const canvas = document.getElementById("snow-canvas");
     const ctx = canvas.getContext("2d");
     let w = canvas.width = window.innerWidth;
@@ -248,7 +429,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       h = canvas.height = window.innerHeight;
     });
 
-    const flakes = Array.from({ length: 60 }, () => ({
+    const flakes = Array.from({ length: 65 }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
       r: Math.random() * 2.4 + 0.9,
