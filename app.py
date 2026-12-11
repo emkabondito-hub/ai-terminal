@@ -1,10 +1,60 @@
+import os
+import time
+import requests
 from flask import Flask, render_template_string, request
 from core import solve_math, get_weather
 
 app = Flask(__name__)
 
-HTML_TEMPLATE = """
-<!DOCTYPE html>
+# Кэш курсов валют (обновляется раз в 2 часа)
+rates_cache = {
+    "timestamp": 0,
+    "USD": 87.0,
+    "CNY": 12.0,
+}
+
+
+def get_kgs_rates():
+    now = time.time()
+    if now - rates_cache["timestamp"] > 7200:
+        try:
+            res = requests.get("https://open.er-api.com/v6/latest/KGS", timeout=5).json()
+            if res.get("result") == "success":
+                rates = res.get("rates", {})
+                if rates.get("USD"):
+                    rates_cache["USD"] = round(1 / float(rates["USD"]), 2)
+                if rates.get("CNY"):
+                    rates_cache["CNY"] = round(1 / float(rates["CNY"]), 2)
+                rates_cache["timestamp"] = now
+        except Exception:
+            pass
+    return rates_cache["USD"], rates_cache["CNY"]
+
+
+def convert_currency(amount_str: str, currency: str) -> str:
+    cleaned = amount_str.replace(",", ".").strip()
+    try:
+        amount = float(cleaned)
+    except ValueError:
+        return "Введите корректное число, например: 100 или 25.5"
+
+    if amount < 0:
+        return "Сумма не может быть отрицательной."
+
+    usd_rate, cny_rate = get_kgs_rates()
+    curr = currency.upper().strip()
+
+    if curr == "USD":
+        total = round(amount * usd_rate, 2)
+        return f"{amount:g} USD = {total} KGS (курс: {usd_rate} сом)"
+    elif curr == "CNY":
+        total = round(amount * cny_rate, 2)
+        return f"{amount:g} CNY = {total} KGS (курс: {cny_rate} сом)"
+    else:
+        return "Выберите валюту: USD или CNY."
+
+
+HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -15,46 +65,62 @@ HTML_TEMPLATE = """
     body {
       margin: 0;
       min-height: 100vh;
-      background: #0d1117;
-      color: #e6edf3;
+      background: radial-gradient(circle at top, #173154 0%, #0b172a 58%, #050a14 100%);
+      color: #e6f1ff;
       display: flex;
       justify-content: center;
       align-items: center;
       padding: 24px;
+      position: relative;
+      overflow-x: hidden;
+    }
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
     }
     .box {
+      position: relative;
+      z-index: 1;
       width: 100%;
-      max-width: 720px;
-      background: #161b22;
-      border: 1px solid #30363d;
+      max-width: 780px;
+      background: rgba(13, 27, 48, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid #2b4c7e;
       border-radius: 14px;
       padding: 24px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
     }
-    h1 { margin: 0 0 6px; font-size: 24px; }
-    .sub { color: #8b949e; margin: 0 0 20px; font-size: 14px; }
+    h1 { margin: 0 0 6px; font-size: 24px; color: #f0f9ff; }
+    .sub { color: #93c5fd; margin: 0 0 20px; font-size: 14px; }
     .grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 16px;
     }
-    @media (max-width: 640px) {
+    @media (max-width: 720px) {
       .grid { grid-template-columns: 1fr; }
     }
     .card {
-      background: #0d1117;
-      border: 1px solid #30363d;
+      background: rgba(8, 18, 34, 0.88);
+      border: 1px solid #233f6b;
       border-radius: 10px;
       padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .card h2 { margin: 0 0 10px; font-size: 16px; color: #58a6ff; }
-    input {
+    .card h2 { margin: 0 0 10px; font-size: 16px; color: #7dd3fc; }
+    input, select {
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
-      border: 1px solid #30363d;
-      background: #161b22;
-      color: #e6edf3;
+      border: 1px solid #2b4c7e;
+      background: #0f223d;
+      color: #f0f9ff;
       font-size: 14px;
       margin-bottom: 10px;
     }
@@ -63,44 +129,59 @@ HTML_TEMPLATE = """
       padding: 10px 14px;
       border: none;
       border-radius: 8px;
-      background: #238636;
+      background: #0284c7;
       color: #fff;
       font-weight: 600;
       font-size: 14px;
       cursor: pointer;
     }
-    button:hover { background: #2ea043; }
+    button:hover { background: #0369a1; }
     .output {
       margin-top: 18px;
-      background: #010409;
-      border: 1px solid #30363d;
+      background: rgba(5, 13, 26, 0.92);
+      border: 1px solid #2b4c7e;
       border-radius: 10px;
       padding: 14px;
       white-space: pre-line;
       font-family: Consolas, monospace;
       font-size: 14px;
-      color: #7ee787;
+      color: #bae6fd;
     }
   </style>
 </head>
 <body>
+  <canvas id="snow-canvas"></canvas>
   <div class="box">
-    <h1>AI Terminal v1.0</h1>
-    <p class="sub">Веб-интерфейс поверх твоего ядра на Python (SymPy + wttr.in)</p>
+    <h1>AI Terminal</h1>
+    <p class="sub">Разработчик:Эмирхан</p>
 
     <div class="grid">
       <form class="card" method="POST">
-        <h2>Математика и уравнения</h2>
-        <input type="hidden" name="action" value="math" />
-        <input type="text" name="expr" value="{{ expr }}" placeholder="2*x + 5 = 17 или (25*4 + 18)/2" required />
-        <button type="submit">Посчитать</button>
+        <div>
+          <h2>Математика</h2>
+          <input type="text" name="expr" value="{{ expr }}" placeholder="Например: 2+2*5" />
+        </div>
+        <button type="submit" name="action" value="math">Посчитать</button>
       </form>
 
       <form class="card" method="POST">
-        <h2>Погода в городе</h2>
-        <input type="hidden" name="action" value="weather" />
-        <input type="text" name="city" value="{{ city }}" placeholder="Например: Bishkek" required />
-        <button type="submit">Узнать погоду</button>
+        <div>
+          <h2>Погода</h2>
+          <input type="text" name="city" value="{{ city }}" placeholder="Город, например: Bishkek" />
+        </div>
+        <button type="submit" name="action" value="weather">Узнать</button>
+      </form>
+
+      <form class="card" method="POST">
+        <div>
+          <h2>Валюта → KGS</h2>
+          <input type="text" name="amount" value="{{ amount }}" placeholder="Сумма, например: 100" />
+          <select name="currency">
+            <option value="USD" {% if currency == "USD" %}selected{% endif %}>USD (Доллар)</option>
+            <option value="CNY" {% if currency == "CNY" %}selected{% endif %}>CNY (Юань)</option>
+          </select>
+        </div>
+        <button type="submit" name="action" value="currency">Перевести</button>
       </form>
     </div>
 
@@ -108,26 +189,87 @@ HTML_TEMPLATE = """
       <div class="output">{{ result }}</div>
     {% endif %}
   </div>
+
+  <script>
+    const canvas = document.getElementById("snow-canvas");
+    const ctx = canvas.getContext("2d");
+    let w = canvas.width = window.innerWidth;
+    let h = canvas.height = window.innerHeight;
+
+    window.addEventListener("resize", () => {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    });
+
+    const flakes = Array.from({ length: 60 }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: Math.random() * 2.4 + 0.9,
+      speed: Math.random() * 0.9 + 0.4,
+      drift: Math.random() * 0.6 - 0.3
+    }));
+
+    function renderSnow() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(224, 242, 254, 0.72)";
+      ctx.beginPath();
+      for (const f of flakes) {
+        ctx.moveTo(f.x, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      for (const f of flakes) {
+        f.y += f.speed;
+        f.x += f.drift + Math.sin(f.y * 0.01) * 0.25;
+        if (f.y > h + 6) {
+          f.y = -6;
+          f.x = Math.random() * w;
+        }
+        if (f.x > w + 6) f.x = -6;
+        if (f.x < -6) f.x = w + 6;
+      }
+      requestAnimationFrame(renderSnow);
+    }
+    renderSnow();
+  </script>
 </body>
 </html>
 """
+
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     result = ""
     expr = ""
     city = "Bishkek"
+    amount = ""
+    currency = "USD"
 
     if request.method == "POST":
         action = request.form.get("action")
+        expr = request.form.get("expr", "")
+        city = request.form.get("city", "Bishkek")
+        amount = request.form.get("amount", "")
+        currency = request.form.get("currency", "USD")
+
         if action == "math":
-            expr = request.form.get("expr", "")
             result = solve_math(expr)
         elif action == "weather":
-            city = request.form.get("city", "")
             result = get_weather(city)
+        elif action == "currency":
+            result = convert_currency(amount, currency)
 
-    return render_template_string(HTML_TEMPLATE, result=result, expr=expr, city=city)
+    return render_template_string(
+        HTML_TEMPLATE,
+        result=result,
+        expr=expr,
+        city=city,
+        amount=amount,
+        currency=currency,
+    )
+
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
